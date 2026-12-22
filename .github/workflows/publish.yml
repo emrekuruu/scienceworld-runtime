@@ -34,7 +34,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push --platform linux/${{ matrix.arch }} "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}"
+          if ! command -v skopeo; then sudo apt-get update && sudo apt-get install -y skopeo; fi
+          docker save "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}" -o "$RUNNER_TEMP/runtime.tar"
+          skopeo copy --retry-times 3 --format v2s2 "docker-archive:$RUNNER_TEMP/runtime.tar" "docker://$IMAGE:$GITHUB_SHA-${{ matrix.arch }}"
   publish:
     needs: build
     runs-on: ubuntu-24.04

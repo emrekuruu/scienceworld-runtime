@@ -10,6 +10,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -25,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build runtime
-        run: docker build --platform linux/${{ matrix.arch }} --label org.opencontainers.image.revision="$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}" .
+        run: docker build --provenance=false --platform linux/${{ matrix.arch }} --label org.opencontainers.image.revision="$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}" .
       - name: Check offline JVM, reset and action
         run: docker run --rm --network none -i "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}" python - < smoke.py
       - name: Push tested architecture
@@ -33,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}"
+          docker push --platform linux/${{ matrix.arch }} "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}"
   publish:
     needs: build
     runs-on: ubuntu-24.04

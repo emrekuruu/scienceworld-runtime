@@ -1,0 +1,48 @@
+name: Build and publish runtime
+on:
+  push:
+    branches: [main]
+    paths: [Dockerfile, smoke.py, .github/workflows/publish.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      IMAGE: ghcr.io/emrekuruu/scienceworld-runtime
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build runtime
+        run: docker build --platform linux/${{ matrix.arch }} --label org.opencontainers.image.revision="$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}" .
+      - name: Check offline JVM, reset and action
+        run: docker run --rm --network none -i "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}" python - < smoke.py
+      - name: Push tested architecture
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}"
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE: ghcr.io/emrekuruu/scienceworld-runtime
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Publish multi-platform image
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$GITHUB_SHA" "$IMAGE:$GITHUB_SHA-amd64" "$IMAGE:$GITHUB_SHA-arm64"
+          docker buildx imagetools inspect "$IMAGE:$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
